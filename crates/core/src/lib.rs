@@ -9,6 +9,10 @@ pub mod audit;
 pub mod policy;
 pub mod quota;
 pub mod scan;
+// 只有 macOS 有 launchd。这个模块在别的平台上是空的 —— 不是因为不需要
+// 托管，而是因为那边的托管形态（systemd）是另一套东西（阶段 3）。
+#[cfg(target_os = "macos")]
+pub mod service;
 
 /// Crate version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

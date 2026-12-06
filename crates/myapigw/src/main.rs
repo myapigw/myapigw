@@ -4,7 +4,6 @@
 
 mod cmd_serve;
 mod cmd_up;
-mod service;
 mod web;
 
 use clap::{Parser, Subcommand};
@@ -29,6 +28,7 @@ enum Commands {
         port: u16,
     },
     /// 管理本机上的 Broker 服务（launchd 托管）
+    #[cfg(target_os = "macos")]
     Service {
         #[command(subcommand)]
         command: ServiceCommands,
@@ -45,6 +45,7 @@ enum Commands {
 }
 
 /// 管 Broker 的那些事。
+#[cfg(target_os = "macos")]
 #[derive(Subcommand)]
 enum ServiceCommands {
     /// 装上（开机自启、崩了自动回来）
@@ -90,7 +91,9 @@ async fn main() -> anyhow::Result<()> {
     match Cli::parse().command {
         Commands::Up { port } => cmd_up::run(port).await,
         Commands::Serve { host, port } => cmd_serve::run(&host, port).await,
+        #[cfg(target_os = "macos")]
         Commands::Service { command } => {
+            use myapigw_core::service;
             let paths = service::Paths::for_user()?;
             match command {
                 ServiceCommands::Install { port } => {

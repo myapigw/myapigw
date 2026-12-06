@@ -11,7 +11,23 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use anyhow::{bail, Context, Result};
+use thiserror::Error;
+
+/// 这个模块出的错。
+#[derive(Debug, Error)]
+pub enum ServiceError {
+    /// launchctl 说了什么。
+    #[error("{0}")]
+    Launchctl(String),
+    /// 别的。
+    #[error("{0}")]
+    Other(String),
+    /// 磁盘上的事。
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+}
+
+type Result<T> = std::result::Result<T, ServiceError>;
 
 /// 服务在 launchd 里的名字。和桌面端的 bundle identifier 一致。
 pub const LABEL: &str = "org.x-net.myapigw";
@@ -32,7 +48,8 @@ pub struct Paths {
 impl Paths {
     /// 用户自己家的那些位置。
     pub fn for_user() -> Result<Self> {
-        let home = std::env::var("HOME").context("HOME 没有设置")?;
+        let home = std::env::var("HOME")
+            .map_err(|_| ServiceError::Other("HOME 没有设置".to_string()))?;
         let home = PathBuf::from(home);
         let log_dir = home.join("Library/Logs/MyAPIGW");
         let out_log = log_dir.join("broker.out.log");
@@ -138,16 +155,15 @@ fn disabled() -> bool {
 
 /// 装上：写 plist，然后交给 launchd。
 pub fn install(paths: &Paths, port: u16) -> Result<()> {
-    let binary = std::env::current_exe().context("找不到自己的可执行文件")?;
-    fs::create_dir_all(&paths.log_dir)
-        .with_context(|| format!("创建 {}", paths.log_dir.display()))?;
+    let binary = std::env::current_exe()
+        .map_err(|e| ServiceError::Other(format!("找不到自己的可执行文件：{e}")))?;
+    fs::create_dir_all(&paths.log_dir)?;
     if let Some(parent) = paths.plist.parent() {
-        fs::create_dir_all(parent).with_context(|| format!("创建 {}", parent.display()))?;
+        fs::create_dir_all(parent)?;
     }
 
     let plist = plist(&binary, paths, port);
-    fs::write(&paths.plist, plist)
-        .with_context(|| format!("写 {}", paths.plist.display()))?;
+    fs::write(&paths.plist, plist)?;
 
     // 先解除「不许跑」—— 被 disable 过的服务是 bootstrap 不进去的。
     let _ = launchctl(&["enable", &target()])?;
@@ -155,7 +171,9 @@ pub fn install(paths: &Paths, port: u16) -> Result<()> {
     let _ = launchctl(&["bootout", &target()])?;
     let (ok, output) = launchctl(&["bootstrap", &domain(), paths.plist.to_str().unwrap_or_default()])?;
     if !ok {
-        bail!("launchctl bootstrap 失败：{output}");
+        return Err(ServiceError::Launchctl(format!(
+            "launchctl bootstrap 失败：{output}"
+        )));
     }
     Ok(())
 }
@@ -164,8 +182,7 @@ pub fn install(paths: &Paths, port: u16) -> Result<()> {
 pub fn uninstall(paths: &Paths) -> Result<()> {
     let _ = launchctl(&["bootout", &target()])?;
     if paths.plist.exists() {
-        fs::remove_file(&paths.plist)
-            .with_context(|| format!("删除 {}", paths.plist.display()))?;
+        fs::remove_file(&paths.plist)?;
     }
     Ok(())
 }
@@ -187,7 +204,7 @@ pub fn start(paths: &Paths) -> Result<()> {
         ])?
     };
     if !ok {
-        bail!("启动失败：{output}");
+        return Err(ServiceError::Launchctl(format!("启动失败：{output}")));
     }
     Ok(())
 }
@@ -208,7 +225,7 @@ pub fn stop(_paths: &Paths) -> Result<()> {
     let _ = launchctl(&["kill", "TERM", &target()])?;
     let (ok, output) = launchctl(&["bootout", &target()])?;
     if !ok {
-        bail!("停止失败：{output}");
+        return Err(ServiceError::Launchctl(format!("停止失败：{output}")));
     }
     Ok(())
 }
@@ -217,7 +234,7 @@ pub fn stop(_paths: &Paths) -> Result<()> {
 pub fn disable(_paths: &Paths) -> Result<()> {
     let (ok, output) = launchctl(&["disable", &target()])?;
     if !ok {
-        bail!("失败：{output}");
+        return Err(ServiceError::Launchctl(format!("失败：{output}")));
     }
     Ok(())
 }
@@ -226,7 +243,7 @@ pub fn disable(_paths: &Paths) -> Result<()> {
 pub fn enable(_paths: &Paths) -> Result<()> {
     let (ok, output) = launchctl(&["enable", &target()])?;
     if !ok {
-        bail!("失败：{output}");
+        return Err(ServiceError::Launchctl(format!("失败：{output}")));
     }
     Ok(())
 }
@@ -235,7 +252,7 @@ pub fn enable(_paths: &Paths) -> Result<()> {
 pub fn restart(_paths: &Paths) -> Result<()> {
     let (ok, output) = launchctl(&["kickstart", "-k", &target()])?;
     if !ok {
-        bail!("重启失败：{output}");
+        return Err(ServiceError::Launchctl(format!("重启失败：{output}")));
     }
     Ok(())
 }
@@ -287,7 +304,7 @@ fn launchctl(args: &[&str]) -> Result<(bool, String)> {
     let output = Command::new("launchctl")
         .args(args)
         .output()
-        .with_context(|| format!("跑 launchctl {}", args.join(" ")))?;
+        .map_err(|e| ServiceError::Other(format!("跑 launchctl {}：{e}", args.join(" "))))?;
     let mut text = String::from_utf8_lossy(&output.stdout).to_string();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
     Ok((output.status.success(), text.trim().to_string()))
