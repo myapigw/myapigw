@@ -1,0 +1,14 @@
+{
+  "name": "myapigw",
+  "version": "0.0.1",
+  "description": "Local-first AI & GitHub API security gateway (name reserved — development in progress)",
+  "homepage": "https://myapigw.github.io",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/myapigw/myapigw.git",
+    "directory": "npm"
+  },
+  "keywords": ["llm", "gateway", "security", "audit", "local-first"],
+  "main": "index.js",
+  "files": ["index.js", "README.md"]
+}
