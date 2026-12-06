@@ -1,0 +1,53 @@
+# MyAPIGW 控制面 —— systemd 单元。
+#
+# 装：
+#   sudo install -m 0755 target/release/myapigw /usr/local/bin/myapigw
+#   sudo install -d -o myapigw -g myapigw /var/lib/myapigw
+#   sudo install -m 0644 deploy/myapigw.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now myapigw
+#
+# **这是一个企业内网里的服务**，所以默认听 0.0.0.0 —— 前面该有反向代理，
+# 证书和认证不是这个单元的事。
+
+[Unit]
+Description=MyAPIGW 控制面
+Documentation=https://myapigw.github.io/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/myapigw serve --host 0.0.0.0 --port 8420
+Environment=MYAPIGW_DATA_DIR=/var/lib/myapigw
+Environment=RUST_LOG=myapigw=info
+
+# 崩了自己回来；起不来别一直撞。
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+User=myapigw
+Group=myapigw
+StateDirectory=myapigw
+WorkingDirectory=/var/lib/myapigw
+
+# 收紧：这个服务只需要写自己的目录。
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+ReadWritePaths=/var/lib/myapigw
+
+[Install]
+WantedBy=multi-user.target

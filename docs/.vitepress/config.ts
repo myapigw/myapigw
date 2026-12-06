@@ -17,6 +17,7 @@ export default defineConfig({
           { text: "架构", link: "/guide/architecture" },
           { text: "Lua 策略", link: "/guide/policy" },
           { text: "审计 Schema", link: "/guide/audit-schema" },
+          { text: "自托管", link: "/guide/self-hosting" },
         ],
       },
       {
