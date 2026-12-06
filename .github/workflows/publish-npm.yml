@@ -35,6 +35,6 @@ jobs:
             exit 1
           fi
 
-      - name: Stage publish to npm (OIDC; a maintainer approves on npmjs.com to go live)
+      - name: Publish to npm (OIDC, provenance automatic)
         working-directory: npm
-        run: npm stage publish --access public
+        run: npm publish --access public
