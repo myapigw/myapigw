@@ -76,8 +76,10 @@ pub const PROVIDERS: &[Provider] = &[
     Provider { name: "hf", category: Category::Hf, bases: &["https://huggingface.co"] },
     Provider { name: "hf-inference", category: Category::Hf, bases: &["https://router.huggingface.co", "https://api-inference.huggingface.co"] },
     // ---- 常用 SaaS ----
+    // slack：AI agent 的通知通道，xoxb- token 泄露高发。
+    // （stripe 曾在此 —— AI 研发链路没有"调 Stripe"的场景，已移出；
+    // 防 Stripe 密钥靠扫描规则在 LLM/GitHub 流量里拦，见 issues。）
     Provider { name: "slack", category: Category::Saas, bases: &["https://slack.com"] },
-    Provider { name: "stripe", category: Category::Saas, bases: &["https://api.stripe.com"] },
 ];
 
 /// 按名字查。

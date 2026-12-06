@@ -36,7 +36,7 @@ Broker 是透明反向代理：`http://127.0.0.1:8410/<provider>/<原始路径>`
 | GitHub | `http://127.0.0.1:8410/github` |
 | Hugging Face | `http://127.0.0.1:8410/hf` |
 
-全部 25 个上游（LLM 17 / GitHub 4 / HF 2 / SaaS 2）见
+全部 24 个上游（LLM 17 / GitHub 4 / HF 2 / SaaS 1）见
 `curl http://127.0.0.1:8410/api/providers`。每个请求经过：
 策略判定（Secret 命中直接 403）→ 转发（SSE 流式透传）→ 本地审计归档。
 
