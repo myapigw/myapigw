@@ -5,11 +5,13 @@
 //! - [`audit`]：Parquet 审计 Schema（长期契约）与归档写入
 //! - [`quota`]：内存态配额（DashMap 分片）
 //! - [`events`]：最近拦截事件的内存环（桌面告警的数据源）
+//! - [`providers`]：上游白名单表（LLM / GitHub / HF / SaaS 各批）
 //! - [`service`]：launchd 托管（桌面端与 CLI 共用）
 
 pub mod audit;
 pub mod events;
 pub mod policy;
+pub mod providers;
 pub mod quota;
 pub mod scan;
 // 只有 macOS 有 launchd。这个模块在别的平台上是空的 —— 不是因为不需要
