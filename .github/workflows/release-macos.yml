@@ -1,0 +1,104 @@
+# 桌面端的 macOS 版本 —— GitHub Releases。
+#
+# **为什么走 Releases 而不是 MAS。** 设计里写的是「GitHub Releases 公证版与 MAS
+# 双渠道分发」，v0 先把公证版做出来：MAS 的审核是另一条路（要 App Store Connect
+# 的账号、要签名证书、要排队），而公证版今天就能发。
+#
+# **公证要不要钥匙。** 公证（notarization）要 Apple 的证书和账号密码。
+# 这些是 secrets，仓库里没有 —— 所以**没有它们就发未公证的版本，而不是失败**：
+# 一个能装的 dmg 比一个发不出去的公证版本有用。
+#
+# **怎么用**
+# 1. 在 tag 上推（`git tag v0.1.0 && git push origin v0.1.0`），或者手动触发。
+# 2. 想公证：在仓库 secrets 里放 APPLE_CERTIFICATE / APPLE_CERTIFICATE_PASSWORD /
+#    APPLE_ID / APPLE_TEAM_ID / APPLE_PASSWORD。
+
+name: release-macos
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The tag to release. Empty means the current commit.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build the app and the disk image
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: The frontend
+        run: |
+          npm --prefix webapp ci
+          npm --prefix webapp run build
+
+      - name: The app
+        working-directory: app
+        run: npx tauri build --bundles app,dmg
+
+      - name: Is there anything to notarize with
+        id: notarize
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+        run: |
+          if [ -n "$CERT" ] && [ -n "$APPLE_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::no Apple credentials — the release will not be notarized"
+          fi
+
+      - name: Notarize
+        if: steps.notarize.outputs.ready == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # 证书是 base64 的 p12。
+          echo "$APPLE_CERTIFICATE" | base64 --decode > /tmp/cert.p12
+          # 先签，再送公证，最后把票据 stap 上。
+          xcrun notarytool submit "src-tauri/target/release/bundle/dmg/"*.dmg \
+            --apple-id "$APPLE_ID" \
+            --password "$APPLE_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" \
+            --wait
+          xcrun stapler staple "src-tauri/target/release/bundle/dmg/"*.dmg
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: MyAPIGW ${{ inputs.tag || github.ref_name }}
+          body: |
+            MyAPIGW —— 本地优先的 AI 与 GitHub API 安全审计与策略网关。
+
+            下载 `.dmg`，拖进「应用程序」即可。桌面上是托盘图标；
+            右键菜单里可以装上开机自启、看日志、启停 Broker。
+
+            **未公证的版本**第一次打开会被 Gatekeeper 拦一下：
+            右键点图标 → 打开。公证过的版本没有这一步。
+          draft: true
+          files: |
+            app/src-tauri/target/release/bundle/dmg/*.dmg
