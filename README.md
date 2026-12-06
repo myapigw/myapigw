@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | crates.io | `myapigw` | `crates/myapigw` |
 | npm | `myapigw` | `npm/` |
-| JSR | `@myapigw/myapigw` | `jsr/` |
+| JSR | `@myapigw/myapigw`（暂缓发布） | `jsr/` |
 
 ## 计划中的 Monorepo 结构
 
