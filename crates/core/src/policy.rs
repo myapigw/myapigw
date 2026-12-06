@@ -175,6 +175,11 @@ impl PolicyStore {
         &self.path
     }
 
+    /// 数据目录在哪（策略文件就在它底下）。
+    pub fn root(&self) -> &Path {
+        self.path.parent().unwrap_or(Path::new("."))
+    }
+
     /// 读策略。没有就用默认的。
     pub fn read(&self) -> String {
         std::fs::read_to_string(&self.path).unwrap_or_else(|_| DEFAULT_POLICY.to_string())

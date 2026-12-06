@@ -71,5 +71,17 @@ export const getRules = () => ask<Rule[]>("/api/rules");
 
 export const getQuota = () => ask<Quota[]>("/api/quota");
 
+export type DaySummary = {
+  calls: number;
+  blocked: number;
+  bytes: number;
+  by_provider: Record<string, { calls: number; blocked: number; bytes: number }>;
+};
+
+export const getAuditSummary = (day?: string) =>
+  ask<DaySummary>(
+    day ? `/api/audit/summary?day=${encodeURIComponent(day)}` : "/api/audit/summary",
+  ).catch(() => ({ calls: 0, blocked: 0, bytes: 0, by_provider: {} }));
+
 export const getHealth = () =>
   fetch("/api/health").then((r) => (r.ok ? "正常" : `异常（${r.status}）`));

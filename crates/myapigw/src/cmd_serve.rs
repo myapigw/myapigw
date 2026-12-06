@@ -15,6 +15,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use myapigw_core::audit::{self, AuditSink, DaySummary};
 use myapigw_core::policy::{self, PolicyEngine, PolicyStore};
 use myapigw_core::quota::QuotaTracker;
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,8 @@ struct Api {
     store: PolicyStore,
     /// 配额。
     quota: Arc<QuotaTracker>,
+    /// 审计归档（和 Broker 读的是同一个目录）。
+    audit: Arc<AuditSink>,
 }
 
 /// 出错的时候说的话。
@@ -122,10 +125,12 @@ pub async fn run(host: &str, port: u16) -> Result<()> {
         }
     }
 
+    let audit = Arc::new(AuditSink::new(store.root().join("audit")));
     let api = Arc::new(Api {
         engine,
         store,
         quota,
+        audit,
     });
 
     let app = Router::new()
@@ -135,6 +140,7 @@ pub async fn run(host: &str, port: u16) -> Result<()> {
         .route("/api/policy/test", post(test_policy))
         .route("/api/rules", get(get_rules))
         .route("/api/quota", get(get_quota))
+        .route("/api/audit/summary", get(audit_summary))
         .with_state(api)
         .fallback(crate::web::static_handler);
 
@@ -229,6 +235,27 @@ async fn get_rules(State(_api): State<Arc<Api>>) -> Json<Vec<Rule>> {
                 pattern: pattern.to_string(),
             })
             .collect(),
+    )
+}
+
+/// 今天的审计汇总。
+///
+/// `?day=YYYY-MM-DD` 可以看别的日子。
+async fn audit_summary(
+    State(api): State<Arc<Api>>,
+    axum::extract::Query(query): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Json<DaySummary> {
+    let day = query
+        .get("day")
+        .cloned()
+        .unwrap_or_else(audit::today);
+    Json(
+        api.audit
+            .summary(&day)
+            .unwrap_or_else(|e| {
+                tracing::warn!("审计汇总读不出来：{e}");
+                DaySummary::default()
+            }),
     )
 }
 

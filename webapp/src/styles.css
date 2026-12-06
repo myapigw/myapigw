@@ -244,3 +244,7 @@ code {
   font-size: 13px;
   color: #b9d0f5;
 }
+
+.danger {
+  color: #ff7b72;
+}

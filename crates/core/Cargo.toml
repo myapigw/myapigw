@@ -13,4 +13,5 @@ aho-corasick.workspace = true
 dashmap.workspace = true
 arrow.workspace = true
 parquet.workspace = true
+serde.workspace = true
 thiserror.workspace = true
