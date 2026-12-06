@@ -1,0 +1,23 @@
+[package]
+name = "myapigw-desktop"
+description = "MyAPIGW Desktop — tray companion for the local-first AI & GitHub API security gateway"
+version = "0.0.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/myapigw/myapigw"
+build = "build.rs"
+
+# 独立 workspace：不并入仓库根部的 Cargo workspace
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+myapigw-core = { path = "../../crates/core" }
+
+[profile.release]
+lto = true
+codegen-units = 1
