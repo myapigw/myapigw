@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use arrow::array::{
@@ -269,6 +270,8 @@ fn random_id() -> [u8; 16] {
 pub struct AuditSink {
     root: PathBuf,
     buffer: Mutex<Vec<AuditEvent>>,
+    /// 分片计数器 —— 让每次 flush 的文件名都不一样。
+    parts: AtomicU64,
 }
 
 /// 一天的汇总。
@@ -298,6 +301,7 @@ impl AuditSink {
         Self {
             root: root.into(),
             buffer: Mutex::new(Vec::new()),
+            parts: AtomicU64::new(0),
         }
     }
 
@@ -314,7 +318,8 @@ impl AuditSink {
 
     /// 把攒着的写成分区文件。
     ///
-    /// 按天和上游分：`dt=YYYY-MM-DD/provider=<p>/audit.parquet`。
+    /// 按天和上游分：`dt=YYYY-MM-DD/provider=<p>/part-<微秒>-<序号>.parquet`。
+    /// **每次 flush 一个新分片** —— 固定文件名会把同一天前一次 flush 的归档截断掉。
     pub fn flush(&self) -> Result<(), AuditError> {
         let mut buffer = self.buffer.lock().unwrap_or_else(|e| e.into_inner());
         if buffer.is_empty() {
@@ -337,7 +342,12 @@ impl AuditSink {
                 .join(format!("provider={provider}"));
             std::fs::create_dir_all(&dir)?;
             let batch = AuditEvent::to_batch(&events)?;
-            write_parquet(&dir.join("audit.parquet"), &batch)?;
+            let part = format!(
+                "part-{}-{}.parquet",
+                AuditEvent::now_micros(),
+                self.parts.fetch_add(1, Ordering::Relaxed)
+            );
+            write_parquet(&dir.join(part), &batch)?;
         }
         Ok(())
     }
@@ -351,11 +361,16 @@ impl AuditSink {
         };
 
         for entry in entries.flatten() {
-            let path = entry.path().join("audit.parquet");
-            if !path.exists() {
+            // 一个 provider 目录里是若干个 part-*.parquet 分片（每次 flush 一片）。
+            let Ok(files) = std::fs::read_dir(entry.path()) else {
                 continue;
-            }
-            let file = File::open(&path)?;
+            };
+            for file in files.flatten() {
+                let path = file.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("parquet") {
+                    continue;
+                }
+                let file = File::open(&path)?;
             let reader =
                 parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder::try_new(file)?
                     .with_batch_size(8192)
@@ -398,6 +413,7 @@ impl AuditSink {
                     }
                     entry.bytes += bytes_in + bytes_out;
                 }
+            }
             }
         }
         Ok(summary)
@@ -454,5 +470,25 @@ mod tests {
         assert_eq!(batch.num_rows(), 1);
         // 列数和 schema 一样 —— 契约改了这里就得改。
         assert_eq!(batch.num_columns(), schema().fields().len());
+    }
+
+    #[test]
+    fn flushes_do_not_overwrite_each_other() {
+        let dir = std::env::temp_dir().join(format!("myapigw-audit-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let sink = AuditSink::new(&dir);
+        sink.record(AuditEvent::new("local", "/inspect", "deny"));
+        sink.flush().unwrap();
+        // 同一天再 flush 一次 —— 旧的写法会用固定文件名把上一次归档截断掉。
+        sink.record(AuditEvent::new("local", "/inspect", "allow"));
+        sink.record(AuditEvent::new("local", "/inspect", "deny"));
+        sink.flush().unwrap();
+
+        let summary = sink.summary(&today()).unwrap();
+        assert_eq!(summary.calls, 3);
+        assert_eq!(summary.blocked, 2);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -3,8 +3,10 @@
   "private": true,
   "version": "0.0.1",
   "scripts": {
-    "dev": "tauri dev",
-    "build": "tauri build"
+    "dev": "npm run sidecar:debug && tauri dev",
+    "build": "npm run sidecar && tauri build",
+    "sidecar": "node scripts/prepare-sidecar.mjs",
+    "sidecar:debug": "node scripts/prepare-sidecar.mjs --debug"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

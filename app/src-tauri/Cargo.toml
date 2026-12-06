@@ -15,6 +15,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-notification = "2"
+ureq = { version = "3", features = ["json"] }
 serde = { version = "1", features = ["derive"] }
 myapigw-core = { path = "../../crates/core" }
 

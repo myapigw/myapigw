@@ -38,6 +38,15 @@ pub enum PolicyError {
     Io(std::io::Error),
 }
 
+/// on_request 的完整判定。
+#[derive(Debug, Clone)]
+pub struct Verdict {
+    /// allow / deny / …
+    pub action: String,
+    /// 策略给的原因（deny 的时候一般会有）。
+    pub message: Option<String>,
+}
+
 /// 沙盒化的 Luau 策略引擎。
 pub struct PolicyEngine {
     lua: Lua,
@@ -76,10 +85,18 @@ impl PolicyEngine {
 
     /// 以给定 body 构造 ctx 并调用策略的 on_request，返回 action 字符串。
     pub fn run_on_request(&self, body: &str) -> Result<String, PolicyError> {
+        Ok(self.run_on_request_verdict(body)?.action)
+    }
+
+    /// 同 [`run_on_request`](Self::run_on_request)，但拿回完整判定（含原因）。
+    pub fn run_on_request_verdict(&self, body: &str) -> Result<Verdict, PolicyError> {
         let ctx = self.build_ctx(body)?;
         let f: mlua::Function = self.lua.globals().get("on_request")?;
         let res: Table = f.call(ctx)?;
-        Ok(res.get("action")?)
+        Ok(Verdict {
+            action: res.get("action")?,
+            message: res.get("message")?,
+        })
     }
 
     fn build_ctx(&self, body: &str) -> Result<Table, PolicyError> {

@@ -154,15 +154,17 @@ fn disabled() -> bool {
 }
 
 /// 装上：写 plist，然后交给 launchd。
-pub fn install(paths: &Paths, port: u16) -> Result<()> {
-    let binary = std::env::current_exe()
-        .map_err(|e| ServiceError::Other(format!("找不到自己的可执行文件：{e}")))?;
+///
+/// `binary` 是 Broker 的可执行文件，**必须显式给**：CLI 调的时候是自己，
+/// 桌面端调的时候是捆绑在 App 里的 sidecar —— 在这里拿 `current_exe` 猜，
+/// 会把桌面端的 GUI 二进制装进 launchd。
+pub fn install(paths: &Paths, binary: &Path, port: u16) -> Result<()> {
     fs::create_dir_all(&paths.log_dir)?;
     if let Some(parent) = paths.plist.parent() {
         fs::create_dir_all(parent)?;
     }
 
-    let plist = plist(&binary, paths, port);
+    let plist = plist(binary, paths, port);
     fs::write(&paths.plist, plist)?;
 
     // 先解除「不许跑」—— 被 disable 过的服务是 bootstrap 不进去的。

@@ -6,16 +6,18 @@
 //! 状态是**问 launchd 要的**，不是自己记的 —— 自己记的东西会骗人。
 //! 菜单里的每个动作也是真的：启动、停止、重启、看日志、装上开机自启。
 //!
-//! v0：托盘 + Broker 生命周期。拦截告警与策略通知随网关核心接入后落地。
+//! v0：托盘 + Broker 生命周期 + 拦截桌面告警（轮询 Broker 的 `/api/events`）。
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::time::Duration;
 
+use myapigw_core::events::BlockEvent;
 use myapigw_core::service::{self, Paths, State};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
+use tauri_plugin_notification::NotificationExt;
 
 /// 托盘上要动的那几样。
 struct Tray {
@@ -29,6 +31,7 @@ struct Tray {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let paths = Paths::for_user()?;
             let port = 8410;
@@ -76,7 +79,9 @@ fn main() {
                             .spawn();
                     }),
                     "install" => with_state(app, |state| {
-                        let _ = service::install(&state.paths, state.port);
+                        if let Some(bin) = broker_binary() {
+                            let _ = service::install(&state.paths, &bin, state.port);
+                        }
                     }),
                     "quit" => app.exit(0),
                     _ => {}
@@ -95,11 +100,16 @@ fn main() {
             // 状态是活的：过几秒就重新问一次 launchd。
             //
             // 用一条普通的线程 —— 这件事就是「每隔几秒跑一次 launchctl」，
-            // 不值得为它引一个异步运行时。
+            // 不值得为它引一个异步运行时。拦截告警搭同一班车：
+            // 每次醒来顺便问一下 Broker 有没有新的拦截。
             let handle = app.handle().clone();
             std::thread::spawn(move || {
+                // 启动时先把游标对齐到最新 —— 告警只报「新来的」，
+                // 不把历史拦截在每次开 App 时重弹一遍。
+                let mut last_seq = latest_seq(port).unwrap_or(0);
                 loop {
                     refresh(&handle);
+                    last_seq = poll_blocks(&handle, port, last_seq);
                     std::thread::sleep(Duration::from_secs(5));
                 }
             });
@@ -117,6 +127,27 @@ fn main() {
         .expect("error while running MyAPIGW desktop");
 }
 
+/// Broker 的二进制在哪。
+///
+/// 优先 App 里捆绑的 sidecar（和托盘的可执行文件并排），其次 PATH 上的
+/// `myapigw`。**不能用 `current_exe`** —— 那是 GUI 自己，把它写进 plist，
+/// launchd 拉起来的就不是 Broker 了。
+fn broker_binary() -> Option<std::path::PathBuf> {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let sidecar = dir.join("myapigw");
+            if sidecar.is_file() {
+                return Some(sidecar);
+            }
+        }
+    }
+    std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|dir| dir.join("myapigw"))
+            .find(|candidate| candidate.is_file())
+    })
+}
+
 /// 把控制台窗口叫出来。
 fn open_console(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -130,6 +161,40 @@ fn with_state(app: &AppHandle, action: impl FnOnce(&Tray)) {
     let state = app.state::<Tray>();
     action(&state);
     refresh(app);
+}
+
+/// 向 Broker 要 `after` 之后的拦截事件；Broker 没在跑就当作没有。
+fn fetch_events(port: u16, after: u64) -> Option<Vec<BlockEvent>> {
+    let url = format!("http://127.0.0.1:{port}/api/events?after={after}");
+    let mut response = ureq::get(&url).call().ok()?;
+    response.body_mut().read_json().ok()
+}
+
+/// 现在最新的序号（启动时对齐游标用）。
+fn latest_seq(port: u16) -> Option<u64> {
+    fetch_events(port, 0).map(|events| events.last().map(|e| e.seq).unwrap_or(0))
+}
+
+/// 把新出现的拦截弹成桌面通知，返回新的游标。
+fn poll_blocks(app: &AppHandle, port: u16, last_seq: u64) -> u64 {
+    let Some(events) = fetch_events(port, last_seq) else {
+        return last_seq;
+    };
+    let mut cursor = last_seq;
+    for event in &events {
+        cursor = cursor.max(event.seq);
+        let detail = event
+            .detail
+            .clone()
+            .unwrap_or_else(|| "命中安全策略".to_string());
+        let _ = app
+            .notification()
+            .builder()
+            .title("MyAPIGW 已拦截一次外发")
+            .body(format!("{} {}：{}", event.provider, event.endpoint, detail))
+            .show();
+    }
+    cursor
 }
 
 /// 把 launchd 告诉我们的状态，写到托盘上。
@@ -155,5 +220,13 @@ fn refresh(app: &AppHandle) {
     // 只有在对应的时候，那几项才有意义。
     let _ = state.start.set_enabled(status.state != State::Running);
     let _ = state.stop.set_enabled(status.state == State::Running);
-    let _ = state.install.set_enabled(status.state == State::NotInstalled);
+    let has_binary = broker_binary().is_some();
+    let _ = state
+        .install
+        .set_enabled(status.state == State::NotInstalled && has_binary);
+    if !has_binary {
+        let _ = state
+            .install
+            .set_text("安装开机自启…（找不到 myapigw 二进制）");
+    }
 }

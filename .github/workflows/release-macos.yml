@@ -49,6 +49,11 @@ jobs:
           npm --prefix webapp ci
           npm --prefix webapp run build
 
+      - name: The broker binary (bundled as a sidecar)
+        run: |
+          cargo build --release -p myapigw
+          npm --prefix app run sidecar
+
       - name: The app
         working-directory: app
         run: npx tauri build --bundles app,dmg

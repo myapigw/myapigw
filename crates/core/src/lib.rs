@@ -4,8 +4,11 @@
 //! - [`policy`]：Luau 沙盒策略引擎（mlua vendored，无 JIT）
 //! - [`audit`]：Parquet 审计 Schema（长期契约）与归档写入
 //! - [`quota`]：内存态配额（DashMap 分片）
+//! - [`events`]：最近拦截事件的内存环（桌面告警的数据源）
+//! - [`service`]：launchd 托管（桌面端与 CLI 共用）
 
 pub mod audit;
+pub mod events;
 pub mod policy;
 pub mod quota;
 pub mod scan;

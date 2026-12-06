@@ -97,7 +97,10 @@ async fn main() -> anyhow::Result<()> {
             let paths = service::Paths::for_user()?;
             match command {
                 ServiceCommands::Install { port } => {
-                    service::install(&paths, port)?;
+                    // CLI 装的 Broker 就是自己这个二进制。
+                    let exe = std::env::current_exe()
+                        .map_err(|e| anyhow::anyhow!("找不到自己的可执行文件：{e}"))?;
+                    service::install(&paths, &exe, port)?;
                     println!("装好了：{}", paths.plist.display());
                     println!("日志：{}", paths.out_log.display());
                 }

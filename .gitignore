@@ -3,8 +3,4 @@ node_modules/
 dist/
 .DS_Store
 app/src-tauri/gen/
-
-# 桌面端的构建产物
-app/node_modules/
-app/src-tauri/target/
-app/src-tauri/gen/
+app/src-tauri/binaries/
