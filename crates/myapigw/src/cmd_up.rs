@@ -11,19 +11,8 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use myapigw_core::policy::PolicyEngine;
+use myapigw_core::policy::{PolicyEngine, PolicyStore};
 use serde::{Deserialize, Serialize};
-
-/// v0 默认策略：高危 Secret 硬阻断（契约示例见 docs/guide/policy）。
-const DEFAULT_POLICY: &str = r#"
-function on_request(ctx)
-  local hits = ctx.scan.secrets(ctx.request.body)
-  if #hits > 0 then
-    return { action = "deny", code = 403, message = "secret detected: " .. hits[1].rule }
-  end
-  return { action = "allow" }
-end
-"#;
 
 #[derive(Deserialize)]
 struct InspectReq {
@@ -39,7 +28,9 @@ struct InspectRes {
 pub async fn run(port: u16) -> Result<()> {
     let engine = PolicyEngine::new(64 << 20)?;
     engine.set_instruction_guard(10_000);
-    engine.load_policy(DEFAULT_POLICY)?;
+    // 和控制面读的是同一份策略文件 —— 控制面上改的，Broker 用的是同一个。
+    let store = PolicyStore::from_env();
+    engine.load_policy(&store.read())?;
 
     let app = Router::new()
         .route("/health", get(|| async { "ok" }))

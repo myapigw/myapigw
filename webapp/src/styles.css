@@ -47,3 +47,200 @@ h1 {
   font-size: 22px;
   font-weight: 600;
 }
+
+/* ---- 控制台的骨架 ---- */
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  border: 1px solid #2d333b;
+  border-radius: 10px;
+  padding: 4px;
+  background: #0f141a;
+}
+.tab {
+  border: 0;
+  background: transparent;
+  color: #9da7b3;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 14px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.tab:hover {
+  color: #e6edf3;
+}
+.tab.active {
+  background: #1c2430;
+  color: #e6edf3;
+}
+
+.page {
+  margin-top: 32px;
+}
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.page-head h2 {
+  font-size: 20px;
+}
+.small {
+  font-size: 13px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+button {
+  font: inherit;
+  font-size: 14px;
+  color: #e6edf3;
+  background: #161d26;
+  border: 1px solid #2d333b;
+  border-radius: 8px;
+  padding: 7px 16px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: #3d4757;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.primary {
+  background: #1f6feb;
+  border-color: #1f6feb;
+}
+button.primary:hover:not(:disabled) {
+  background: #2b7ff0;
+}
+
+.banner {
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 14px;
+  margin: 12px 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.banner.error {
+  border: 1px solid #6e2b2b;
+  background: #2a1618;
+  color: #ffb4b4;
+}
+.banner.ok {
+  border: 1px solid #2b6e3f;
+  background: #14261b;
+  color: #a6e7bd;
+}
+
+/* ---- 编辑器 ---- */
+
+.editor {
+  display: flex;
+  border: 1px solid #2d333b;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b0f14;
+  margin: 16px 0;
+}
+.editor .gutter {
+  margin: 0;
+  padding: 12px 8px 12px 12px;
+  text-align: right;
+  color: #4d5765;
+  background: #0d1218;
+  border-right: 1px solid #1d242c;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow: hidden;
+  user-select: none;
+  min-width: 44px;
+}
+.editor textarea {
+  flex: 1;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  padding: 12px;
+  background: transparent;
+  color: #e6edf3;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  tab-size: 2;
+}
+textarea.plain {
+  width: 100%;
+  border: 1px solid #2d333b;
+  border-radius: 8px;
+  background: #0b0f14;
+  color: #e6edf3;
+  padding: 10px 12px;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 24px;
+}
+@media (max-width: 800px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.split h3 {
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+.howto {
+  padding-left: 18px;
+  margin: 8px 0;
+}
+.howto li {
+  margin: 4px 0;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 16px;
+  font-size: 14px;
+}
+.table th {
+  text-align: left;
+  color: #9da7b3;
+  font-weight: 500;
+  font-size: 13px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #2d333b;
+}
+.table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid #1a2028;
+}
+code {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  color: #b9d0f5;
+}

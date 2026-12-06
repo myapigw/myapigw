@@ -26,6 +26,14 @@ const BUILTIN_RULES: &[(&str, &str)] = &[
     ("private-key-block", "-----BEGIN"),
 ];
 
+/// 内置规则：(规则名, 模式串)。
+///
+/// 这些是产品的一部分 —— 控制面要把它们列出来给人看，
+/// 「哪条规则命中了」得有个说法。
+pub fn rules() -> Vec<(&'static str, &'static str)> {
+    BUILTIN_RULES.to_vec()
+}
+
 /// Aho-Corasick 多模扫描器。
 pub struct SecretScanner {
     ac: AhoCorasick,

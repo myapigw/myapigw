@@ -42,6 +42,32 @@ impl QuotaTracker {
     pub fn usage(&self, key: &str) -> u64 {
         self.used.get(key).map(|v| v.load(Ordering::Relaxed)).unwrap_or(0)
     }
+
+    /// 所有 key 的（上限, 已用）。
+    ///
+    /// 控制面要画配额表 —— 有上限但没用过的 key 也要列出来，
+    /// 「还没用」和「没有配额」是两件事。
+    pub fn snapshot(&self) -> Vec<(String, u64, u64)> {
+        let mut out: Vec<(String, u64, u64)> = self
+            .limits
+            .iter()
+            .map(|entry| {
+                let key = entry.key().clone();
+                let limit = *entry.value();
+                let used = self.usage(&key);
+                (key, limit, used)
+            })
+            .collect();
+        // 用过但没设上限的，也要看得见。
+        for entry in self.used.iter() {
+            let key = entry.key().clone();
+            if !out.iter().any(|(k, _, _)| *k == key) {
+                out.push((key, u64::MAX, entry.load(Ordering::Relaxed)));
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
 }
 
 #[cfg(test)]
