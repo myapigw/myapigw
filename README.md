@@ -40,6 +40,25 @@ cargo test
 
 桌面端与文档站见 `app/README.md` 与 `docs/`。
 
+## 看哪里
+
+跑起来之后，**东西在四个地方**：
+
+| | 在哪儿 | 怎么看 |
+| --- | --- | --- |
+| **控制台** | <http://127.0.0.1:8420> | 四个页面：概览 / 策略 / 规则 / 配额。概览上的数字来自审计归档，策略页可以写、校验、试跑、保存策略 |
+| **本地 Broker** | <http://127.0.0.1:8410> | `POST /inspect` 试一把策略判定：`{"body":"token = ghp_xxx"}` → `{"action":"deny"}` |
+| **桌面端** | 托盘图标 | 装在 `app/src-tauri/target/release/bundle/`（`.app` 与 `.dmg`）。托盘那一行是**问 launchd 要的真状态**，菜单里能启停、看日志、装开机自启 |
+| **审计归档** | `~/.myapigw/audit/dt=YYYY-MM-DD/provider=<p>/audit.parquet` | 按天和上游分区的 Parquet。控制面读的就是它 —— 真相只有一份，在盘上 |
+
+```bash
+# 一次性把四个都拉起来
+npm --prefix webapp run build && cargo build --release -p myapigw
+./target/release/myapigw serve &        # 控制面 → http://127.0.0.1:8420
+./target/release/myapigw up &            # Broker → http://127.0.0.1:8410
+./target/release/myapigw service install # Broker 交给 launchd 托管
+```
+
 ## 包名保留 / Package name reservation
 
 | Registry | Name | 目录 |
